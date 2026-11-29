@@ -50,11 +50,11 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
 
   private static final DecimalFormat FORMAT = new DecimalFormat("###,###,##0.00",
       DecimalFormatSymbols.getInstance(Locale.ENGLISH));
-  private int tickDelayThreshold = 0;
+  // one counter per quarry block, the item instance is shared by every placed quarry of this type
+  private final java.util.Map<Location, Integer> tickDelayThresholds = new java.util.concurrent.ConcurrentHashMap<>();
   private int energyConsumed = -1;
   private int energyCapacity = -1;
-  private int energyCharge = 0;
-  private boolean enabled = true;
+  private static final String ENABLED_KEY = "enabled";
   private boolean effect = true;
   private int delaySpeed = 1;
 
@@ -88,7 +88,7 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
 
   private void tick(Block b) {
     Block targetBlock = b.getRelative(BlockFace.DOWN);
-    if (isInvalidInventory(targetBlock) || !this.enabled || getCharge(b.getLocation()) < getEnergyConsumption()) {
+    if (isInvalidInventory(targetBlock) || !isEnabled(b) || getCharge(b.getLocation()) < getEnergyConsumption()) {
       // disabled machine or no energy, abort...
       return;
     }
@@ -97,11 +97,13 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
 
       // The delay is not same as minecraft tick,
       // but it's based on 'custom-ticker-delay' config.
+      final Location key = b.getLocation();
+      final int tickDelayThreshold = tickDelayThresholds.getOrDefault(key, 0);
       if (tickDelayThreshold < (getSupremeOptions().getCustomTickerDelay() * delaySpeed)) {
-        tickDelayThreshold++;
+        tickDelayThresholds.put(key, tickDelayThreshold + 1);
         return;
       }
-      tickDelayThreshold = 0;
+      tickDelayThresholds.put(key, 0);
       Inventory inv = ((InventoryHolder) state).getInventory();
       if (inv.firstEmpty() != -1) {
         ItemStack material = ItemUtil.getItemQuarry(this.getOutput(), UtilMachine.getRandomInt());
@@ -114,7 +116,6 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
             b.getWorld().spawnParticle(Particle.VILLAGER_HAPPY, loc, 6);
           }
           removeCharge(b.getLocation(), getEnergyConsumption());
-          energyCharge = getCharge(b.getLocation());
         }
       }
     }
@@ -137,7 +138,6 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
       e.cancel();
       Player p = e.getPlayer();
       Block b = e.getClickedBlock().get();
-      energyCharge = getCharge(b.getLocation());
       if (isInvalidInventory(b.getRelative(BlockFace.DOWN))) {
         Slimefun.getLocalization().sendMessage(p, "machines.CARGO_NODES.must-be-placed");
       } else if (BlockStorage.getLocationInfo(b.getLocation(), "owner").equals(p.getUniqueId().toString())
@@ -167,10 +167,12 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
       menu.addItem(slot, ChestMenuUtils.getInputSlotTexture(), ChestMenuUtils.getEmptyClickHandler());
     }
 
+    final int energyCharge = getCharge(b.getLocation());
+    final boolean enabled = isEnabled(b);
     final String powerPerSecond = LoreBuilder.powerPerSecond(getEnergyConsumption());
     final String powerCharged = LoreBuilder.powerCharged(energyCharge, getCapacity());
     final String infoSpeed = UtilEnergy.timePerItem((getSupremeOptions().getCustomTickerDelay() * delaySpeed) / 2);
-    if (energyCharge < getEnergyConsumption() || !this.enabled) {
+    if (energyCharge < getEnergyConsumption() || !enabled) {
       menu.addItem(InventoryRecipe.QUARRY_STATUS,
           new CustomItemStack(Material.OBSIDIAN, ChatColor.RED + "未启用", powerPerSecond, powerCharged,
               infoSpeed));
@@ -184,7 +186,7 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
       menu.addItem(InventoryRecipe.QUARRY_BUTTON, new CustomItemStack(Material.EMERALD_BLOCK,
           Slimefun.getLocalization().getMessages(p, "messages.auto-crafting.tooltips.enabled")));
       menu.addMenuClickHandler(InventoryRecipe.QUARRY_BUTTON, (pl, item, slot, action) -> {
-        enabled = false;
+        setEnabled(b, false);
         showMachine(p, b);
         return false;
       });
@@ -192,13 +194,24 @@ public class AbstractQuarry extends SlimefunItem implements EnergyNetComponent {
       menu.addItem(InventoryRecipe.QUARRY_BUTTON, new CustomItemStack(Material.REDSTONE_BLOCK,
           Slimefun.getLocalization().getMessages(p, "messages.auto-crafting.tooltips.disabled")));
       menu.addMenuClickHandler(InventoryRecipe.QUARRY_BUTTON, (pl, item, slot, action) -> {
-        enabled = true;
+        setEnabled(b, true);
         showMachine(p, b);
         return false;
       });
     }
     p.playSound(p.getLocation(), Sound.BLOCK_BARREL_OPEN, 1, 1);
     menu.open(p);
+  }
+
+  private boolean isEnabled(@Nonnull Block b) {
+    // stored per block; absent means enabled (default and blocks placed before this fix)
+    return !"false".equals(BlockStorage.getLocationInfo(b.getLocation(), ENABLED_KEY));
+  }
+
+  private void setEnabled(@Nonnull Block b, boolean enabled) {
+    if (BlockStorage.hasBlockInfo(b.getLocation())) {
+      BlockStorage.addBlockInfo(b.getLocation(), ENABLED_KEY, String.valueOf(enabled));
+    }
   }
 
   protected boolean isInvalidInventory(@Nonnull Block block) {
