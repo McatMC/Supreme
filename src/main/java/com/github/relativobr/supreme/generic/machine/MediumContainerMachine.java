@@ -314,6 +314,16 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
         return;
       }
 
+      // The check above only looks at stacks of the same item. If the output slot holds a
+      // different item the result would be pushed nowhere and silently voided, so make sure
+      // every result really fits before the process may continue/finish.
+      for (ItemStack resultItem : result) {
+        if (resultItem != null && !inv.fits(resultItem, getOutputSlots())) {
+          invalidOutput(inv);
+          return;
+        }
+      }
+
       int sizeProcessInput = getSizeProcessInput();
       if(sizeProcessInput == -1){
         sizeProcessInput = machineRecipe.getInput().length;
