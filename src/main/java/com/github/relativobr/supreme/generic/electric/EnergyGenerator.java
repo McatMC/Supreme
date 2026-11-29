@@ -24,8 +24,9 @@ public final class EnergyGenerator extends MenuBlock implements EnergyNetProvide
 
   private int energy;
   private int buffer;
-  private int generate = 0;
-  private int currentDelay = 0;
+  // cached check result per generator block: {generate, currentDelay}
+  // (the item instance is shared by every placed generator of this type)
+  private final java.util.Map<Location, int[]> states = new java.util.concurrent.ConcurrentHashMap<>();
   private GenerationType type;
 
 
@@ -86,18 +87,20 @@ public final class EnergyGenerator extends MenuBlock implements EnergyNetProvide
   @Override
   public int getGeneratedOutput(Location l, Config data) {
 
-    if(this.generate > 0 && (this.currentDelay < Supreme.getSupremeOptions().getDelayTimeValidGenerators())){
-      this.currentDelay++;
+    final int[] state = states.computeIfAbsent(l, k -> new int[] {0, 0});
+    if(state[0] > 0 && (state[1] < Supreme.getSupremeOptions().getDelayTimeValidGenerators())){
+      state[1]++;
     } else {
       // check block
-      this.generate = this.type.generate(l.getWorld(), l.getBlock(), this.energy);
-      this.currentDelay = 0;
+      state[0] = this.type.generate(l.getWorld(), l.getBlock(), this.energy);
+      state[1] = 0;
     }
+    final int generate = state[0];
 
 
     BlockMenu inv = BlockStorage.getInventory(l);
     if (inv != null && inv.hasViewer()) {
-      if (this.generate == 0) {
+      if (generate == 0) {
         inv.replaceExistingItem(13, new CustomItemStack(
                 Material.RED_STAINED_GLASS_PANE,
                 "&c未发电",
@@ -110,14 +113,14 @@ public final class EnergyGenerator extends MenuBlock implements EnergyNetProvide
                 Material.GREEN_STAINED_GLASS_PANE,
                 "&a发电中",
                 "&7类型: &6" + this.type,
-                "&7发电速度: &6" + UtilEnergy.format(this.generate) + " J/粘液刻",
+                "&7发电速度: &6" + UtilEnergy.format(generate) + " J/粘液刻",
                 "&7已储存: &6" + UtilEnergy.format(getCharge(l)) + " J",
                 "&7容量: &6" + UtilEnergy.format(this.buffer) + " J"
         ));
       }
     }
 
-    return this.generate;
+    return generate;
   }
 
   @Override
