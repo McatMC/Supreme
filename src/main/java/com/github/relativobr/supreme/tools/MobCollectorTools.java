@@ -28,6 +28,7 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Bee;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Golem;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
@@ -98,32 +99,35 @@ public class MobCollectorTools extends SlimefunItem implements Rechargeable, Not
         return;
       }
       Entity entity = e.getRightClicked();
-      if (e.isCancelled() || !Slimefun.getProtectionManager()
+      if (e.isCancelled() || !entity.isValid() || entity.isDead() || !Slimefun.getProtectionManager()
           .hasPermission(e.getPlayer(), entity.getLocation(), Interaction.INTERACT_ENTITY)) {
         return;
       }
       Player p = e.getPlayer();
+      ItemStack captured;
       if (entity instanceof Bee) {
-        entity.getWorld()
-            .dropItemNaturally(entity.getLocation(), ItemUtil.buildItemFromMobTechDTO(BeeTech.SIMPLE_BEE, 0));
-        entity.remove();
-        removeItemCharge(item, getCharge());
-        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_FALL, 1, 1);
+        captured = ItemUtil.buildItemFromMobTechDTO(BeeTech.SIMPLE_BEE, 0);
+      } else if (entity instanceof Golem) {
+        captured = ItemUtil.buildItemFromMobTechDTO(IronGolemTech.SIMPLE_GOLEM, 0);
+      } else if (entity instanceof Zombie) {
+        captured = ItemUtil.buildItemFromMobTechDTO(ZombieTech.SIMPLE_ZOMBIE, 0);
+      } else {
+        return;
       }
-      if (entity instanceof Golem) {
-        entity.getWorld()
-            .dropItemNaturally(entity.getLocation(), ItemUtil.buildItemFromMobTechDTO(IronGolemTech.SIMPLE_GOLEM, 0));
-        entity.remove();
-        removeItemCharge(item, getCharge());
-        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_FALL, 1, 1);
+
+      Item dropped = entity.getWorld().dropItemNaturally(entity.getLocation(), captured);
+      if (!dropped.isValid()) {
+        return;
       }
-      if (entity instanceof Zombie) {
-        entity.getWorld()
-            .dropItemNaturally(entity.getLocation(), ItemUtil.buildItemFromMobTechDTO(ZombieTech.SIMPLE_ZOMBIE, 0));
-        entity.remove();
-        removeItemCharge(item, getCharge());
-        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_FALL, 1, 1);
+      // ItemSpawnEvent can cancel delivery or change the source before it returns.
+      if (!entity.isValid() || entity.isDead() || e.isCancelled() || !Slimefun.getProtectionManager()
+          .hasPermission(p, entity.getLocation(), Interaction.INTERACT_ENTITY)
+          || !removeItemCharge(item, getCharge())) {
+        dropped.remove();
+        return;
       }
+      entity.remove();
+      p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_FALL, 1, 1);
 
     };
 

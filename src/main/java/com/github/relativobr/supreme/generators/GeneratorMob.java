@@ -1,5 +1,6 @@
 package com.github.relativobr.supreme.generators;
 
+import com.github.relativobr.supreme.Supreme;
 import com.github.relativobr.supreme.resource.SupremeComponents;
 import com.github.relativobr.supreme.util.ItemGroups;
 import com.github.relativobr.supreme.util.SupremeItemStack;
@@ -8,7 +9,6 @@ import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
-import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import io.github.thebusybiscuit.slimefun4.implementation.items.electric.AbstractEnergyProvider;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.blocks.BlockPosition;
@@ -138,7 +138,10 @@ public class GeneratorMob extends AbstractEnergyProvider {
   }
 
   private boolean isAnimalNearby(@Nonnull Location l, @Nullable UUID uuid) {
-    return uuid != null && Bukkit.getEntity(uuid) != null && l.distanceSquared(Bukkit.getEntity(uuid).getLocation()) <= Math.pow(mobRange, 2);
+    Entity entity = uuid == null ? null : Bukkit.getEntity(uuid);
+    return entity != null && entity.isValid() && !entity.isDead() && isValidAnimal(entity)
+        && l.getWorld().equals(entity.getWorld())
+        && l.distanceSquared(entity.getLocation()) <= (double) mobRange * mobRange;
   }
 
   @ParametersAreNonnullByDefault
@@ -147,18 +150,28 @@ public class GeneratorMob extends AbstractEnergyProvider {
   }
 
   private UUID locateNearbyMob(@Nonnull Location l) {
-    return l.getWorld().getNearbyEntities(l, mobRange, mobRange, mobRange, this::isValidAnimal).stream().findFirst().map(Entity::getUniqueId).orElse(null);
+    return l.getWorld().getNearbyEntities(l, mobRange, mobRange, mobRange, this::isValidAnimal).stream()
+        .filter(entity -> isAnimalNearby(l, entity.getUniqueId()))
+        .findFirst().map(Entity::getUniqueId).orElse(null);
   }
 
   @ParametersAreNonnullByDefault
   private void updateSet(@Nonnull BlockPosition p, @Nonnull Location l) {
-    Slimefun.runSync(() -> {
-      UUID uuid = cachedMob.getOrDefault(p, locateNearbyMob(l));
-      if (isAnimalNearby(l, uuid)) {
+    Runnable update = () -> {
+      UUID uuid = cachedMob.get(p);
+      if (!isAnimalNearby(l, uuid)) {
+        uuid = locateNearbyMob(l);
+      }
+      if (uuid != null) {
         cachedMob.put(p, uuid);
       } else {
         cachedMob.remove(p);
       }
-    });
+    };
+    if (Bukkit.isPrimaryThread()) {
+      update.run();
+    } else {
+      Bukkit.getScheduler().runTask(Supreme.inst(), update);
+    }
   }
 }
