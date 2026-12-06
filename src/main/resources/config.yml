@@ -546,7 +546,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_aurum_helmet:
@@ -557,7 +557,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 1
   supreme_titanium_helmet:
@@ -568,7 +568,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 5
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_adamantium_chestplate:
@@ -579,7 +579,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_aurum_chestplate:
@@ -590,7 +590,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 1
   supreme_titanium_chestplate:
@@ -601,7 +601,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 5
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_adamantium_leggings:
@@ -612,7 +612,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_aurum_leggings:
@@ -623,7 +623,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 1
   supreme_titanium_leggings:
@@ -634,7 +634,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 5
-    fall_damage: 0
+    feather_falling: 0
     depth_strider: 0
     mending: 0
   supreme_adamantium_boots:
@@ -645,7 +645,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 2
+    feather_falling: 2
     depth_strider: 2
     mending: 0
   supreme_aurum_boots:
@@ -656,7 +656,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 0
-    fall_damage: 2
+    feather_falling: 2
     depth_strider: 2
     mending: 1
   supreme_titanium_boots:
@@ -667,7 +667,7 @@ supreme-enchant:
     blast_protection: 2
     projectile_protection: 2
     thorns: 5
-    fall_damage: 2
+    feather_falling: 2
     depth_strider: 2
     mending: 0
   supreme_boots_thornium:
@@ -678,7 +678,7 @@ supreme-enchant:
     projectile_protection: 5
     thorns: 5
     unbreaking: 7
-    fall_damage: 5
+    feather_falling: 5
     depth_strider: 5
     mending: 7
   supreme_boots_magic:
@@ -689,7 +689,7 @@ supreme-enchant:
     projectile_protection: 7
     thorns: 7
     unbreaking: 10
-    fall_damage: 7
+    feather_falling: 7
     depth_strider: 7
     mending: 10
   supreme_boots_rare:
@@ -700,7 +700,7 @@ supreme-enchant:
     projectile_protection: 10
     thorns: 9
     unbreaking: 20
-    fall_damage: 10
+    feather_falling: 10
     depth_strider: 10
     mending: 10
   supreme_boots_epic:
@@ -711,7 +711,7 @@ supreme-enchant:
     projectile_protection: 20
     thorns: 11
     unbreaking: 30
-    fall_damage: 20
+    feather_falling: 20
     depth_strider: 20
     mending: 15
   supreme_boots_legendary:
@@ -722,7 +722,7 @@ supreme-enchant:
     projectile_protection: 25
     thorns: 13
     unbreaking: 35
-    fall_damage: 25
+    feather_falling: 25
     depth_strider: 25
     mending: 20
   supreme_boots_supreme:
@@ -733,7 +733,7 @@ supreme-enchant:
     projectile_protection: 50
     thorns: 20
     unbreaking: 50
-    fall_damage: 40
+    feather_falling: 40
     depth_strider: 40
     mending: 20
   supreme_chestplate_thornium:

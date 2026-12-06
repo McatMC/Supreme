@@ -120,7 +120,12 @@ public class EnchantsAndEffectsUtil {
     private static Map<Enchantment, Integer> getEnchants(@Nonnull ConfigurationSection section) {
         Map<Enchantment, Integer> enchants = new HashMap<>();
         for (String path : section.getKeys(false)) {
-            Enchantment e = Enchantment.getByKey(NamespacedKey.minecraft(path));
+            // Older Supreme configs used the Bukkit name instead of the Minecraft key.
+            if (path.equals("fall_damage") && section.contains("feather_falling")) {
+                continue;
+            }
+            String key = path.equals("fall_damage") ? "feather_falling" : path;
+            Enchantment e = Enchantment.getByKey(NamespacedKey.minecraft(key));
             if (e != null) {
                 int level = section.getInt(path);
                 if (level > 0 && level <= 100) {
