@@ -4,7 +4,9 @@ import static java.util.Objects.nonNull;
 
 import com.github.relativobr.supreme.generic.recipe.AbstractItemRecipe;
 import com.github.relativobr.supreme.generic.recipe.InventoryRecipe;
+import com.github.relativobr.supreme.util.MachineInventory;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.NotHopperable;
@@ -24,10 +26,12 @@ import java.util.List;
 import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
+import me.mrCookieSlime.CSCoreLibPlugin.Configuration.Config;
 import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ChestMenu;
 import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ClickAction;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
+import me.mrCookieSlime.Slimefun.Objects.handlers.BlockTicker;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenuPreset;
@@ -53,6 +57,22 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
 
   public int getSizeProcessInput(){
     return 9;
+  }
+
+  @Override
+  public void preRegister() {
+    addItemHandler(new BlockTicker() {
+      @Override
+      public void tick(Block b, SlimefunItem item, Config data) {
+        MediumContainerMachine.this.tick(b);
+      }
+
+      @Override
+      public boolean isSynchronized() {
+        // Capacity checks, ingredient changes and result insertion must share the inventory thread.
+        return true;
+      }
+    });
   }
 
   @ParametersAreNonnullByDefault
@@ -128,16 +148,31 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
   protected BlockBreakHandler onBlockBreak() {
     return new SimpleBlockBreakHandler() {
       public void onBlockBreak(Block b) {
+        onProcessingBreak(b);
         BlockMenu inv = BlockStorage.getInventory(b);
         if (inv != null) {
           inv.dropItems(b.getLocation(), getInputSlots());
           inv.dropItems(b.getLocation(), getOutputSlots());
         }
-        progressTime.remove(b);
-        processing.remove(b);
-        progressItem.remove(b);
       }
     };
+  }
+
+  protected void onProcessingBreak(Block b) {
+    MachineRecipe recipe = processing.remove(b);
+    if (recipe != null && getProgressTime(b) <= 0 && getProgressItem(b) >= recipe.getInput().length) {
+      dropResult(b, recipe.getOutput());
+    }
+    progressTime.remove(b);
+    progressItem.remove(b);
+  }
+
+  protected void dropResult(Block b, ItemStack... result) {
+    for (ItemStack item : result) {
+      if (item != null && !item.getType().isAir() && item.getAmount() > 0) {
+        b.getWorld().dropItemNaturally(b.getLocation(), item.clone());
+      }
+    }
   }
 
   private void invalidInput(BlockMenu menu) {
@@ -295,33 +330,10 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
       int ticksLeft = getProgressTime(b);
       ItemStack[] result = machineRecipe.getOutput();
 
-      //checks if inventory is full
-      int fullSlots = 0;
-      List<Integer> slots = new LinkedList<>();
-      for (int slot : getOutputSlots()) {
-        ItemStack stack = inv.getItemInSlot(slot);
-        if (stack != null && SlimefunUtils.isItemSimilar(stack, result[0], false, false)) {
-          if (stack.getAmount() >= stack.getMaxStackSize()) {
-            fullSlots++;
-          }
-          slots.add(slot);
-        }
-      }
-
-      if (!slots.isEmpty() && fullSlots == getOutputSlots().length) {
-        // All slots with that item are already full
+      // Check the complete result together: two outputs must not reserve the same free space.
+      if (!MachineInventory.fits(inv, getOutputSlots(), result)) {
         invalidOutput(inv);
         return;
-      }
-
-      // The check above only looks at stacks of the same item. If the output slot holds a
-      // different item the result would be pushed nowhere and silently voided, so make sure
-      // every result really fits before the process may continue/finish.
-      for (ItemStack resultItem : result) {
-        if (resultItem != null && !inv.fits(resultItem, getOutputSlots())) {
-          invalidOutput(inv);
-          return;
-        }
       }
 
       int sizeProcessInput = getSizeProcessInput();
@@ -382,7 +394,7 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
       ChestMenuUtils.updateProgressbar(inv, getStatusSlot(), ticksLeft, ticks,
           result[0]);
 
-      if (processItem < sizeProcessInput && recipeInput[processItem] != null) {
+      if (processItem < sizeProcessInput) {
         ItemStack itemStack = recipeInput[processItem];
         if (consumeItem(b, itemStack)) {
           progressItem.put(b, processItem + 1);
@@ -395,7 +407,9 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
   private void endProcessTicks(Block b, BlockMenu inv, ItemStack[] result) {
     //give result
     for (ItemStack itemStack : result) {
-      inv.pushItem(itemStack.clone(), getOutputSlots());
+      if (itemStack != null) {
+        inv.pushItem(itemStack.clone(), getOutputSlots());
+      }
     }
     progressTime.remove(b);
     processing.remove(b);
@@ -431,11 +445,17 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
         progressItem.put(b, i + 1);
         ChestMenuUtils.updateProgressbar(inv, getStatusSlot(), ticksLeft, ticks,
             result[0]);
+      } else {
+        // Later ingredients cannot mark an earlier, unpaid ingredient as consumed.
+        break;
       }
     }
   }
 
   private boolean consumeItem(Block b, ItemStack itemToConsume) {
+    if (itemToConsume == null) {
+      return true;
+    }
     final BlockMenu inv = BlockStorage.getInventory(b);
     int[] inputSlots = this.getInputSlots();
     for (int slot : inputSlots) {
@@ -463,10 +483,20 @@ public class MediumContainerMachine extends AContainer implements NotHopperable,
         sizeProcessInput = recipeInput.length;
       }
 
+      ItemStack[] available = new ItemStack[inputSlots.length];
+      for (int i = 0; i < inputSlots.length; i++) {
+        ItemStack item = inv.getItemInSlot(inputSlots[i]);
+        available[i] = item == null ? null : item.clone();
+      }
       int foundSize = 0;
       for (ItemStack itemStack : recipeInput) {
-        for (int inputSlot : inputSlots) {
-          if (SlimefunUtils.isItemSimilar(inv.getItemInSlot(inputSlot), itemStack, false, true)) {
+        if (itemStack == null) {
+          foundSize++;
+          continue;
+        }
+        for (ItemStack availableItem : available) {
+          if (SlimefunUtils.isItemSimilar(availableItem, itemStack, false, true)) {
+            availableItem.setAmount(availableItem.getAmount() - itemStack.getAmount());
             foundSize++;
             break;
           }

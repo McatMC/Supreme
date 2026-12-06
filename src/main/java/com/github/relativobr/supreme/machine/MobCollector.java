@@ -8,6 +8,7 @@ import com.github.relativobr.supreme.resource.SupremeComponents;
 import com.github.relativobr.supreme.resource.magical.SupremeAttribute;
 import com.github.relativobr.supreme.resource.magical.SupremeCetrus;
 import com.github.relativobr.supreme.util.SupremeItemStack;
+import com.github.relativobr.supreme.util.MachineInventory;
 import com.github.relativobr.supreme.util.SupremeOptions;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -17,7 +18,6 @@ import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import io.github.thebusybiscuit.slimefun4.libraries.commons.lang.Validate;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.inventory.InvUtils;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import io.github.thebusybiscuit.slimefun4.utils.ChestMenuUtils;
 import io.github.thebusybiscuit.slimefun4.utils.LoreBuilder;
@@ -347,15 +347,16 @@ public class MobCollector extends SimpleItemWithLargeContainerMachine {
         ItemStack itemInSlot = inv.getItemInSlot(slot);
         final ItemStack itemInInput = produce.getInput()[0];
         if (itemInSlot != null && itemInInput != null && (itemInSlot.getType() == itemInInput.getType())
-            && InvUtils.fits(inv.toInventory(), produce.getOutput()[0], this.getOutputSlots())) {
+            && itemInSlot.getAmount() >= itemInInput.getAmount()
+            && MachineInventory.fits(inv, getOutputSlots(), produce.getOutput())) {
           Block invBlock = inv.getBlock();
           produce.getClass();
           if (this.isAnimalNearby(invBlock, produce::test)) {
-            if (itemInSlot.getType() == Material.GLASS_BOTTLE) {
-              inv.consumeItem(slot, this.getSpeed());
+            if (itemInSlot.getType() == Material.GLASS_BOTTLE || itemInSlot.getType() == Material.GOLD_INGOT) {
+              inv.consumeItem(slot, itemInInput.getAmount());
             } else {
               ItemMeta itemMeta = itemInSlot.getItemMeta();
-              if(itemMeta != null && !itemMeta.isUnbreakable()) {
+              if(itemMeta instanceof Damageable && !itemMeta.isUnbreakable()) {
                 Damageable durability = (Damageable) itemMeta;
                 int current = durability.getDamage();
                 if (current + 2 >= itemInSlot.getType().getMaxDurability()) {
@@ -397,6 +398,9 @@ public class MobCollector extends SimpleItemWithLargeContainerMachine {
   protected void tick(Block b) {
     BlockMenu inv = BlockStorage.getInventory(b);
     if (isProcessing(b)) {
+      if (progress.get(b) <= 0 && !MachineInventory.fits(inv, getOutputSlots(), processing.get(b).getOutput())) {
+        return;
+      }
       if (takeCharge(b.getLocation())) {
         int timeleft = progress.get(b);
         if (timeleft > 0) {
@@ -411,7 +415,6 @@ public class MobCollector extends SimpleItemWithLargeContainerMachine {
           for (ItemStack output : processing.get(b).getOutput()) {
             if(output != null){
               ItemStack clone = output.clone();
-              clone.setAmount(1);
               inv.pushItem(clone, getOutputSlots());
             }
           }
@@ -437,6 +440,16 @@ public class MobCollector extends SimpleItemWithLargeContainerMachine {
   @Override
   public ItemStack getProgressBar() {
     return new ItemStack(Material.IRON_SWORD);
+  }
+
+  @Override
+  protected void onProcessingBreak(Block b) {
+    MachineRecipe recipe = processing.remove(b);
+    if (recipe != null && progress.getOrDefault(b, recipe.getTicks()) <= 0) {
+      dropResult(b, recipe.getOutput());
+    }
+    progress.remove(b);
+    super.onProcessingBreak(b);
   }
 
   public MachineRecipe getProcessing(Block b) {

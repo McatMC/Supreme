@@ -6,6 +6,7 @@ import com.github.relativobr.supreme.resource.SupremeComponents;
 import com.github.relativobr.supreme.resource.magical.SupremeAttribute;
 import com.github.relativobr.supreme.resource.magical.SupremeCetrus;
 import com.github.relativobr.supreme.util.SupremeItemStack;
+import com.github.relativobr.supreme.util.MachineInventory;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
@@ -13,7 +14,6 @@ import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.inventory.InvUtils;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import io.github.thebusybiscuit.slimefun4.utils.ChestMenuUtils;
 import io.github.thebusybiscuit.slimefun4.utils.LoreBuilder;
@@ -137,8 +137,8 @@ public class VirtualGarden extends SimpleItemWithLargeContainerMachine {
       for (VirtualGardenMachineRecipe produce : this.virtualGardenMachineRecipes) {
         ItemStack itemInSlot = inv.getItemInSlot(slot);
         final ItemStack itemInInput = produce.getInput()[0];
-        if (itemInSlot != null && itemInInput != null && itemInSlot.getType() == itemInInput.getType() && InvUtils.fits(
-            inv.toInventory(), produce.getOutput()[0], this.getOutputSlots())) {
+        if (itemInSlot != null && itemInInput != null && itemInSlot.getType() == itemInInput.getType()
+            && MachineInventory.fits(inv, getOutputSlots(), produce.getOutput())) {
           return produce;
         }
       }
@@ -150,6 +150,9 @@ public class VirtualGarden extends SimpleItemWithLargeContainerMachine {
   protected void tick(Block b) {
     BlockMenu inv = BlockStorage.getInventory(b);
     if (isProcessing(b)) {
+      if (progress.get(b) <= 0 && !MachineInventory.fits(inv, getOutputSlots(), processing.get(b).getOutput())) {
+        return;
+      }
       if (takeCharge(b.getLocation())) {
         int timeleft = progress.get(b);
         if (timeleft > 0) {
@@ -190,6 +193,16 @@ public class VirtualGarden extends SimpleItemWithLargeContainerMachine {
   @Override
   public ItemStack getProgressBar() {
     return new ItemStack(Material.IRON_HOE);
+  }
+
+  @Override
+  protected void onProcessingBreak(Block b) {
+    MachineRecipe recipe = processing.remove(b);
+    if (recipe != null && progress.getOrDefault(b, recipe.getTicks()) <= 0) {
+      dropResult(b, recipe.getOutput());
+    }
+    progress.remove(b);
+    super.onProcessingBreak(b);
   }
 
   public MachineRecipe getProcessing(Block b) {

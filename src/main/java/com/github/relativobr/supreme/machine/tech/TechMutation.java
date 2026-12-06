@@ -7,6 +7,7 @@ import com.github.relativobr.supreme.resource.magical.SupremeAttribute;
 import com.github.relativobr.supreme.resource.magical.SupremeCetrus;
 import com.github.relativobr.supreme.resource.magical.SupremeCore;
 import com.github.relativobr.supreme.util.ItemGroups;
+import com.github.relativobr.supreme.util.MachineInventory;
 import com.github.relativobr.supreme.util.SupremeItemStack;
 import com.github.relativobr.supreme.util.UtilEnergy;
 import com.github.relativobr.supreme.util.UtilMachine;
@@ -59,7 +60,7 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
 
   public static final SlimefunItemStack TECH_MUTATION_II = new SupremeItemStack("SUPREME_TECH_MUTATION_II",
       Material.SLIME_BLOCK, "&b突变机II", "", "&f将物品进行突变", "",
-      "&f有几率获得2倍产物", "", LoreBuilder.radioactive(Radioactivity.VERY_HIGH), "",
+      "&f成功率提升至2倍，最高100%", "", LoreBuilder.radioactive(Radioactivity.VERY_HIGH), "",
       LoreBuilder.machine(MachineTier.END_GAME, MachineType.MACHINE), UtilEnergy.energyPowerPerSecond(500), "",
       "&3至尊机器");
   public static final ItemStack[] RECIPE_TECH_MUTATION_II = new ItemStack[]{SupremeComponents.CONVEYANCE_MACHINE,
@@ -69,7 +70,7 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
 
   public static final SlimefunItemStack TECH_MUTATION_III = new SupremeItemStack("SUPREME_TECH_MUTATION_III",
       Material.SLIME_BLOCK, "&b突变机III", "", "&f将物品进行突变",
-      "", "&f有几率获得4倍产物", "", LoreBuilder.radioactive(Radioactivity.VERY_HIGH), "",
+      "", "&f成功率提升至4倍，最高100%", "", LoreBuilder.radioactive(Radioactivity.VERY_HIGH), "",
       LoreBuilder.machine(MachineTier.END_GAME, MachineType.MACHINE), UtilEnergy.energyPowerPerSecond(500), "",
       "&3至尊机器");
   public static final ItemStack[] RECIPE_TECH_MUTATION_III = new ItemStack[]{SupremeComponents.THORNERITE,
@@ -186,6 +187,11 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
 
       if (itemRecipe != null) {
 
+        if (!MachineInventory.fits(inv, getOutputSlots(), itemRecipe.getOutput())) {
+          invalidProgressBar(inv, "&c输出已满");
+          return;
+        }
+
         inv.consumeItem(getInputSlots()[0], 1);
         inv.consumeItem(getInputSlots()[1], 1);
 
@@ -204,6 +210,12 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
 
       if (this.getProgressTime(b) <= 0) {
 
+        // Wait before rolling, so a blocked output neither loses the product nor rerolls the chance.
+        if (!MachineInventory.fits(inv, getOutputSlots(), itemProcessing.getOutput())) {
+          invalidProgressBar(inv, "&c输出已满");
+          return;
+        }
+
         if (UtilMachine.getRandomInt() <= (itemProcessing.getChance() * getUpgradeLuck())) {
           inv.pushItem(((ItemStack) itemProcessing.getOutput()).clone(), this.getOutputSlots());
           invalidProgressBar(inv, Material.BLACK_STAINED_GLASS_PANE, " 成功! ");
@@ -211,8 +223,8 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
           invalidProgressBar(inv, Material.BLACK_STAINED_GLASS_PANE, " 失败! ");
         }
 
-        processing.put(b, null);
-        progressTime.put(b, 0);
+        processing.remove(b);
+        progressTime.remove(b);
 
       } else {
 
@@ -226,6 +238,17 @@ public class TechMutation extends SimpleItemContainerMachine implements Radioact
 
   public int getProgressTime(Block b) {
     return progressTime.get(b) != null ? progressTime.get(b) : (getTimeProcess() * 2);
+  }
+
+  @Override
+  protected void onProcessingBreak(Block b) {
+    MobTechMutationGeneric recipe = processing.remove(b);
+    if (recipe != null && getProgressTime(b) <= 0
+        && UtilMachine.getRandomInt() <= recipe.getChance() * getUpgradeLuck()) {
+      dropResult(b, recipe.getOutput());
+    }
+    progressTime.remove(b);
+    super.onProcessingBreak(b);
   }
 
   private void processTicks(Block b, BlockMenu inv, ItemStack result) {

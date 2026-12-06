@@ -2,6 +2,8 @@ package com.github.relativobr.supreme.machine.multiblock;
 
 import com.github.relativobr.supreme.Supreme;
 import com.github.relativobr.supreme.util.ItemGroups;
+import com.github.relativobr.supreme.util.MachineInventory;
+import io.github.thebusybiscuit.slimefun4.api.events.MultiBlockCraftEvent;
 import com.github.relativobr.supreme.util.SupremeItemStack;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
@@ -9,7 +11,6 @@ import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.NotPlaceable;
 import io.github.thebusybiscuit.slimefun4.core.multiblocks.MultiBlockMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.items.ItemUtils;
 import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
 import java.util.List;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -67,38 +68,47 @@ public class MultiBlockCoreFabricator extends MultiBlockMachine implements NotPl
 
         if (outputItem == null || outputItem.canUse(p, true)) {
 
-          Inventory outputInv = findOutputInventory(output, dispenser, inv);
-          boolean canFit = false;
-          for (int i = 0; i < inv.getContents().length; i++) {
-            if (inv.getContents()[i] != null
-                || inv.getContents()[i].getAmount() == inv.getContents()[i].getMaxStackSize() || outputInv != null) {
-              canFit = true;
+          MultiBlockCraftEvent event = new MultiBlockCraftEvent(p, this,
+              MachineInventory.copy(input), output.clone());
+          Bukkit.getPluginManager().callEvent(event);
+          if (event.isCancelled() || event.getOutput() == null || event.getOutput().getType().isAir()
+              || event.getOutput().getAmount() <= 0) {
+            return;
+          }
+          output = event.getOutput().clone();
+
+          // Calculate the dispenser after consuming the recipe, without touching its real stacks.
+          ItemStack[] remaining = MachineInventory.copy(inv.getContents());
+          for (int i = 0; i < remaining.length; i++) {
+            if (!SlimefunUtils.isItemSimilar(remaining[i], input[i], false, true)) {
+              return;
+            }
+            if (input[i] != null) {
+              int amount = remaining[i].getAmount() - input[i].getAmount();
+              if (amount <= 0) {
+                remaining[i] = null;
+              } else {
+                remaining[i].setAmount(amount);
+              }
             }
           }
-
-          if (!canFit) {
+          Inventory outputInv = findOutputInventory(output, dispenser, inv);
+          if (outputInv == null) {
+            outputInv = inv;
+          }
+          ItemStack[] outputContents = outputInv == inv ? remaining : outputInv.getStorageContents();
+          if (!MachineInventory.fits(outputContents, outputInv.getMaxStackSize(), output)) {
             Slimefun.getLocalization().sendMessage(p, "machines.full-inventory", true);
             return;
           }
-
-          for (int i = 0; i < inv.getContents().length; i++) {
-            ItemStack item = inv.getItem(i);
-            if (item != null) {
-              ItemUtils.consumeItem(item, input[i].getAmount(), false);
-            }
-          }
+          inv.setContents(remaining);
+          outputInv.addItem(output);
 
           Bukkit.getScheduler().runTaskLater(Supreme.inst(),
               () -> p.getWorld().playSound(dispenser.getLocation(), Sound.BLOCK_LAVA_EXTINGUISH, 1F, 1F), 55L);
           for (int i = 1; i < 7; i++) {
             Bukkit.getScheduler().runTaskLater(Supreme.inst(),
                 () -> p.getWorld().playSound(dispenser.getLocation(), Sound.BLOCK_METAL_PLACE, 7F, 1F), i * 5L);
-          }
-
-          if (outputInv != null) {
-            outputInv.addItem(output);
-          } else {
-            inv.addItem(output);
           }
         }
 

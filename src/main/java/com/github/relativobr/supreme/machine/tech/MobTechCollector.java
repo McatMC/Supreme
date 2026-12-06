@@ -52,7 +52,7 @@ public class MobTechCollector extends SimpleItemWithLargeContainerMachine {
       "MOB_TECH_COLLECTOR_MACHINE", Material.NETHER_GOLD_ORE, "&b生物科技收集器I", "",
       "&f这个机器允许你收集", "&f附近生物的生物科技(3格)", "",
       LoreBuilder.machine(MachineTier.ADVANCED, MachineType.MACHINE), LoreBuilder.speed(1),
-      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(20), "", "&3至尊机器");
+      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(400), "", "&3至尊机器");
   public static final ItemStack[] RECIPE_MOB_TECH_COLLECTOR_MACHINE_I = new ItemStack[]{
       SupremeComponents.RUSTLESS_MACHINE, MobCollectorTools.MOB_COLLECTOR_I, SupremeComponents.RUSTLESS_MACHINE,
       SupremeComponents.INDUCTIVE_MACHINE, MobCollectorTools.MOB_COLLECTOR_I, SupremeComponents.INDUCTIVE_MACHINE,
@@ -62,7 +62,7 @@ public class MobTechCollector extends SimpleItemWithLargeContainerMachine {
       "SUPREME_MOB_TECH_COLLECTOR_MACHINE_II", Material.NETHER_GOLD_ORE, "&b生物科技收集器II", "",
       "&f这个机器允许你收集", "&f附近生物的生物科技(6格)", "",
       LoreBuilder.machine(MachineTier.END_GAME, MachineType.MACHINE), LoreBuilder.speed(1),
-      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(20), "", "&3至尊机器");
+      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(400), "", "&3至尊机器");
   public static final ItemStack[] RECIPE_MOB_TECH_COLLECTOR_MACHINE_II = new ItemStack[]{
       SupremeComponents.CONVEYANCE_MACHINE, SupremeCetrus.CETRUS_LUMIUM, SupremeComponents.CONVEYANCE_MACHINE,
       SupremeComponents.INDUCTOR_MACHINE, MobTechCollector.MOB_TECH_COLLECTOR_MACHINE_I,
@@ -73,7 +73,7 @@ public class MobTechCollector extends SimpleItemWithLargeContainerMachine {
       "SUPREME_MOB_TECH_COLLECTOR_MACHINE_III", Material.NETHER_GOLD_ORE, "&b生物科技收集器III", "",
       "&f这个机器允许你收集", "&f附近生物的生物科技(9格)", "",
       LoreBuilder.machine(MachineTier.END_GAME, MachineType.MACHINE), LoreBuilder.speed(1),
-      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(20), "", "&3至尊机器");
+      LoreBuilder.powerBuffer(1000), LoreBuilder.powerPerSecond(400), "", "&3至尊机器");
   public static final ItemStack[] RECIPE_MOB_TECH_COLLECTOR_MACHINE_III = new ItemStack[]{SupremeComponents.THORNERITE,
       SupremeCetrus.CETRUS_LUX, SupremeComponents.THORNERITE, SupremeComponents.SUPREME,
       MobTechCollector.MOB_TECH_COLLECTOR_MACHINE_II, SupremeComponents.SUPREME, SupremeComponents.CRYSTALLIZER_MACHINE,
@@ -156,7 +156,7 @@ public class MobTechCollector extends SimpleItemWithLargeContainerMachine {
             this.getOutputSlots())) {
           Block invBlock = inv.getBlock();
           produce.getClass();
-          if (this.isAnimalNearby(invBlock, produce::test)) {
+          if (this.consumeNearbyAnimal(invBlock, produce::test)) {
             return produce;
           }
         }
@@ -167,19 +167,20 @@ public class MobTechCollector extends SimpleItemWithLargeContainerMachine {
   }
 
   @ParametersAreNonnullByDefault
-  private boolean isAnimalNearby(Block b, Predicate<LivingEntity> predicate) {
-    return !b.getWorld().getNearbyEntities(b.getLocation(), mobRange, mobRange, mobRange, (n) -> {
-      final boolean validAnimal = this.isValidAnimal(n, predicate);
-      if (validAnimal) {
-        n.remove();
-      }
-      return validAnimal;
-    }).isEmpty();
+  private boolean consumeNearbyAnimal(Block b, Predicate<LivingEntity> predicate) {
+    // tick has checked power, and findNextRecipe has checked input and output space.
+    // The query predicate must not consume entities: one accepted recipe uses one mob.
+    for (Entity entity : b.getWorld().getNearbyEntities(b.getLocation(), mobRange, mobRange, mobRange,
+        n -> this.isValidAnimal(n, predicate))) {
+      entity.remove();
+      return true;
+    }
+    return false;
   }
 
   @ParametersAreNonnullByDefault
   private boolean isValidAnimal(Entity n, Predicate<LivingEntity> predicate) {
-    return n instanceof LivingEntity && predicate.test((LivingEntity) n);
+    return n instanceof LivingEntity && n.isValid() && !n.isDead() && predicate.test((LivingEntity) n);
   }
 
   @Nonnull

@@ -6,6 +6,7 @@ import com.github.relativobr.supreme.resource.SupremeComponents;
 import com.github.relativobr.supreme.resource.magical.SupremeAttribute;
 import com.github.relativobr.supreme.resource.magical.SupremeCetrus;
 import com.github.relativobr.supreme.util.SupremeItemStack;
+import com.github.relativobr.supreme.util.MachineInventory;
 import com.github.relativobr.supreme.util.UtilMachine;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -14,7 +15,6 @@ import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.inventory.InvUtils;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import io.github.thebusybiscuit.slimefun4.utils.ChestMenuUtils;
 import io.github.thebusybiscuit.slimefun4.utils.LoreBuilder;
@@ -74,6 +74,7 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
 
   public static Map<Block, MachineRecipe> processing = new HashMap<>();
   public static Map<Block, Integer> progress = new HashMap<>();
+  private final Map<Block, ItemStack> pendingOutput = new HashMap<>();
   private final Set<VirtualAquariumMachineRecipe> virtualAquariumMachineRecipe = new HashSet();
 
   @ParametersAreNonnullByDefault
@@ -148,7 +149,7 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
         ItemStack itemInSlot = inv.getItemInSlot(slot);
         final ItemStack itemInInput = produce.getInput()[0];
         if (itemInSlot != null && itemInInput != null && (itemInSlot.getType() == itemInInput.getType())
-            && InvUtils.fits(inv.toInventory(), produce.getOutput()[0], this.getOutputSlots())) {
+            && hasCatchSpace(inv, produce.getOutput())) {
 
           ItemMeta itemMeta = itemInSlot.getItemMeta();
 
@@ -175,6 +176,20 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
   protected void tick(Block b) {
     BlockMenu inv = BlockStorage.getInventory(b);
     if (isProcessing(b)) {
+      if (progress.get(b) <= 0) {
+        ItemStack selected = pendingOutput.get(b);
+        if (selected == null) {
+          ItemStack material = UtilMachine.getMaterial(processing.get(b).getOutput(), UtilMachine.getRandomInt());
+          if (material != null) {
+            selected = material.clone();
+            selected.setAmount(1);
+            pendingOutput.put(b, selected);
+          }
+        }
+        if (selected != null && !MachineInventory.fits(inv, getOutputSlots(), selected)) {
+          return;
+        }
+      }
       if (takeCharge(b.getLocation())) {
         int timeleft = progress.get(b);
         if (timeleft > 0) {
@@ -186,11 +201,9 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
           progress.put(b, time);
         } else {
           inv.replaceExistingItem(this.getStatusSlot(), new CustomItemStack(Material.BLACK_STAINED_GLASS_PANE, " "));
-          ItemStack material = UtilMachine.getMaterial(processing.get(b).getOutput(), UtilMachine.getRandomInt());
+          ItemStack material = pendingOutput.remove(b);
           if (material != null) {
-            final ItemStack itemStack = material.clone();
-            itemStack.setAmount(1);
-            inv.pushItem(itemStack, getOutputSlots());
+            inv.pushItem(material.clone(), getOutputSlots());
           }
           progress.remove(b);
           processing.remove(b);
@@ -205,6 +218,18 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
     }
   }
 
+  private boolean hasCatchSpace(BlockMenu inv, ItemStack[] catches) {
+    // Recipe amounts are probability weights; a catch always produces one item.
+    for (ItemStack weighted : catches) {
+      ItemStack item = weighted.clone();
+      item.setAmount(1);
+      if (!MachineInventory.fits(inv, getOutputSlots(), item)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @Nonnull
   @Override
   public String getMachineIdentifier() {
@@ -216,6 +241,24 @@ public class VirtualAquarium extends SimpleItemWithLargeContainerMachine {
     return new ItemStack(Material.FISHING_ROD);
   }
 
+
+  @Override
+  protected void onProcessingBreak(Block b) {
+    MachineRecipe recipe = processing.remove(b);
+    ItemStack result = pendingOutput.remove(b);
+    if (recipe != null && progress.getOrDefault(b, recipe.getTicks()) <= 0) {
+      if (result == null) {
+        ItemStack weighted = UtilMachine.getMaterial(recipe.getOutput(), UtilMachine.getRandomInt());
+        if (weighted != null) {
+          result = weighted.clone();
+          result.setAmount(1);
+        }
+      }
+      dropResult(b, result);
+    }
+    progress.remove(b);
+    super.onProcessingBreak(b);
+  }
 
   public MachineRecipe getProcessing(Block b) {
     return processing.get(b);

@@ -8,6 +8,7 @@ import com.github.relativobr.supreme.resource.magical.SupremeAttribute;
 import com.github.relativobr.supreme.resource.magical.SupremeCetrus;
 import com.github.relativobr.supreme.resource.magical.SupremeCore;
 import com.github.relativobr.supreme.util.ItemGroups;
+import com.github.relativobr.supreme.util.MachineInventory;
 import com.github.relativobr.supreme.util.SupremeItemStack;
 import com.github.relativobr.supreme.util.UtilEnergy;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -193,10 +194,15 @@ public class TechRobotic extends SimpleItemContainerMachine implements Radioacti
 
       if (this.getProgressTime(b) <= 0) {
 
+        if (!MachineInventory.fits(inv, getOutputSlots(), itemProcess)) {
+          invalidProgressBar(inv, "&c输出已满");
+          return;
+        }
+
         inv.pushItem(itemProcess.clone(), this.getOutputSlots());
 
-        processing.put(b, null);
-        progressTime.put(b, 0);
+        processing.remove(b);
+        progressTime.remove(b);
         invalidProgressBar(inv, Material.BLACK_STAINED_GLASS_PANE, " ");
 
       } else {
@@ -211,6 +217,16 @@ public class TechRobotic extends SimpleItemContainerMachine implements Radioacti
 
   public int getProgressTime(Block b) {
     return progressTime.get(b) != null ? progressTime.get(b) : (getTimeProcess() * 2);
+  }
+
+  @Override
+  protected void onProcessingBreak(Block b) {
+    ItemStack result = processing.remove(b);
+    if (result != null && getProgressTime(b) <= 0) {
+      dropResult(b, result);
+    }
+    progressTime.remove(b);
+    super.onProcessingBreak(b);
   }
 
   private void processTicks(Block b, BlockMenu inv, ItemStack result) {
@@ -242,11 +258,12 @@ public class TechRobotic extends SimpleItemContainerMachine implements Radioacti
   private ItemStack validRecipeItem(BlockMenu inv) {
 
     for (AbstractItemRecipe produce : this.recipes) {
-      ItemStack itemStack = produce.getFirstItemInput();
+      ItemStack itemStack = produce.getFirstItemInput().clone();
       itemStack.setAmount(getAmountUpgrade());
-      if (SlimefunUtils.isItemSimilar(inv.getItemInSlot(getInputSlots()[0]), itemStack, false, true)) {
+      if (SlimefunUtils.isItemSimilar(inv.getItemInSlot(getInputSlots()[0]), itemStack, false, true)
+          && MachineInventory.fits(inv, getOutputSlots(), produce.getFirstItemOutput())) {
         inv.consumeItem(getInputSlots()[0], getAmountUpgrade());
-        return produce.getFirstItemOutput();
+        return produce.getFirstItemOutput().clone();
       }
 
     }
@@ -260,7 +277,7 @@ public class TechRobotic extends SimpleItemContainerMachine implements Radioacti
     this.recipes
         .stream().filter(Objects::nonNull)
         .forEach(recipe -> {
-      ItemStack itemStack = recipe.getFirstItemOutput().clone();
+      ItemStack itemStack = recipe.getFirstItemInput().clone();
       itemStack.setAmount(getAmountUpgrade());
       displayRecipes.add(itemStack);
       displayRecipes.add(recipe.getFirstItemOutput());
