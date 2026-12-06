@@ -9,3 +9,6 @@
 dependency-reduced-pom.xml
 .DS_Store
 eclipse-formatter.xml
+# 天工定向回归的构建产物
+lab/**/build/
+lab/**/.gradle/
